@@ -234,5 +234,3 @@ function bind(){
 
 (async function init(){try{db=await openDB();budgets=await getSetting('budgets',{});bind();await refresh();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){console.error(e);toast('Erro ao iniciar o banco local.')}})();
 
-function openNew(){
-  $('transactionForm').reset();$('transaction
