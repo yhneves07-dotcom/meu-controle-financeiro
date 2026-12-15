@@ -65,6 +65,174 @@ function toggleRecurrenceUI() {
   if ($('installmentFields'))$('installmentFields').classList.toggle('hidden', rep !== 'installment');
   if ($('fixedFields'))$('fixedFields').classList.toggle('hidden', rep !== 'fixed');
 }
+function openNew(){
+  $('transactionForm').reset();
+  $('transactionId').value='';
+  if ($('groupId')) $('groupId').value='';
+  $('dialogTitle').textContent='Adicionar lançamento';
+  $('deleteBtn').classList.add('hidden');
+  $('entryDate').value=dateISO(currentDate);
+  fillCategories('Pessoal');
+  if ($('repeatType')) { $('repeatType').value = 'none'; $('repeatType').disabled = false; }
+  toggleRecurrenceUI();
+  $('transactionDialog').showModal();
+}
+
+function editTransaction(id){
+  const t=transactions.find(x=>x.id===Number(id));
+  if(!t)return;
+  $('transactionForm').reset();
+  $('transactionId').value=t.id;
+  if ($('groupId')) $('groupId').value=t.groupId || '';
+  $('dialogTitle').textContent='Editar lançamento';
+  $('entryType').value=t.type;
+  $('description').value=t.description;
+  $('amount').value=String(t.amount).replace('.',',');
+  $('entryDate').value=t.date;
+  fillCategories(t.category);
+  $('status').value=t.status;
+  $('payment').value=t.payment||'Pix';
+  $('notes').value=t.notes||'';
+  if ($('repeatType')) {
+    $('repeatType').value = t.repeatType || 'none';
+    $('repeatType').disabled = Boolean(t.groupId);
+  }
+  toggleRecurrenceUI();
+  if ($('installmentFields')) $('installmentFields').classList.add('hidden');
+  if ($('fixedFields')) $('fixedFields').classList.add('hidden');
+  $('deleteBtn').classList.remove('hidden');
+  $('transactionDialog').showModal();
+}
+
+function parseAmount(v){return Number(String(v).trim().replace(/\./g,'').replace(',','.'))}
+
+async function submitTransaction(e){
+  e.preventDefault();
+  const amount=parseAmount($('amount').value);
+  if(!Number.isFinite(amount)||amount<=0){toast('Informe um valor válido.');return}
+  
+  const id=$('transactionId').value;
+  const groupId=$('groupId') ? $('groupId').value : '';
+  const baseItem={
+    type:$('entryType').value,
+    description:$('description').value.trim(),
+    amount,
+    date:$('entryDate').value,
+    category:$('category').value,
+    status:$('status').value,
+    payment:$('payment').value,
+    notes:$('notes').value.trim()
+  };
+  if(!baseItem.description||!baseItem.date)return;
+
+  if(id){
+    const existing = transactions.find(x => x.id === Number(id));
+    baseItem.id = Number(id);
+    if (existing) {
+      baseItem.groupId = existing.groupId;
+      baseItem.repeatType = existing.repeatType;
+      baseItem.installmentLabel = existing.installmentLabel;
+    }
+
+    if (groupId && confirm('Este lançamento faz parte de uma série (fixa ou parcelada). Clique em OK para aplicar as alterações neste e nos próximos meses, ou Cancelar para alterar apenas este mês.')) {
+      const futureItems = transactions.filter(t => t.groupId === groupId && t.date >= existing.date);
+      for (const f of futureItems) {
+        const updated = { ...f, type: baseItem.type, description: baseItem.description, amount: baseItem.amount, category: baseItem.category, payment: baseItem.payment, notes: baseItem.notes };
+        if (f.id === Number(id)) { updated.status = baseItem.status; updated.date = baseItem.date; }
+        await request('transactions', 'readwrite', s => s.put(updated));
+      }
+    } else {
+      await request('transactions', 'readwrite', s => s.put(baseItem));
+    }
+  } else {
+    const rep = ($('repeatType') && baseItem.type !== 'saving') ? $('repeatType').value : 'none';
+    if (rep === 'installment') {
+      const count = Math.max(2, Math.min(120, Number($('installmentsCount')?.value) || 2));
+      const calc = $('installmentCalc')?.value || 'each';
+      const eachAmount = calc === 'total' ? Number((amount / count).toFixed(2)) : amount;
+      const newGroupId = 'grp_' + Date.now();
+      for (let i = 0; i < count; i++) {
+        await request('transactions', 'readwrite', s => s.add({
+          ...baseItem,
+          amount: eachAmount,
+          date: addMonths(baseItem.date, i),
+          status: i === 0 ? baseItem.status : 'pending',
+          groupId: newGroupId,
+          repeatType: 'installment',
+          installmentLabel: `${i + 1}/${count}`
+        }));
+      }
+    } else if (rep === 'fixed') {
+      const months = Number($('fixedMonths')?.value) || 12;
+      const newGroupId = 'grp_' + Date.now();
+      for (let i = 0; i < months; i++) {
+        await request('transactions', 'readwrite', s => s.add({
+          ...baseItem,
+          date: addMonths(baseItem.date, i),
+          status: i === 0 ? baseItem.status : 'pending',
+          groupId: newGroupId,
+          repeatType: 'fixed'
+        }));
+      }
+    } else {
+      await request('transactions', 'readwrite', s => s.add(baseItem));
+    }
+  }
+
+  $('transactionDialog').close();
+  await refresh();
+  toast('Lançamento salvo.');
+}
+
+async function deleteCurrent(){
+  const id=Number($('transactionId').value);
+  if(!id)return;
+  const existing = transactions.find(x => x.id === id);
+  
+  if (existing && existing.groupId) {
+    if (confirm('Este lançamento faz parte de uma série (fixa ou parcelada). Clique em OK para excluir ESTE E TODOS OS PRÓXIMOS meses, ou Cancelar para excluir APENAS ESTE lançamento.')) {
+      const toDelete = transactions.filter(t => t.groupId === existing.groupId && t.date >= existing.date);
+      for (const item of toDelete) {
+        await request('transactions', 'readwrite', s => s.delete(item.id));
+      }
+      $('transactionDialog').close();
+      await refresh();
+      toast('Série futura excluída.');
+      return;
+    }
+  } else {
+    if (!confirm('Excluir este lançamento?')) return;
+  }
+
+  await request('transactions','readwrite',s=>s.delete(id));
+  $('transactionDialog').close();
+  await refresh();
+  toast('Lançamento excluído.');
+}
+
+function openPlanning(){const host=$('budgetInputs');host.innerHTML=DEFAULT_CATEGORIES.map(c=>`<label class="budget-input"><span>${c}</span><input data-budget="${c}" inputmode="decimal" placeholder="0,00" value="${budgets[c]?String(budgets[c]).replace('.',','):''}"></label>`).join('');$('planningDialog').showModal()}
+async function savePlanning(e){e.preventDefault();const next={};document.querySelectorAll('[data-budget]').forEach(i=>{const v=i.value.trim()?parseAmount(i.value):0;if(v>0)next[i.dataset.budget]=v});budgets=next;await saveSetting('budgets',budgets);$('planningDialog').close();render();toast('Orçamento atualizado.')}
+async function refresh(){transactions=await getAll();render()}
+function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function exportBackup(){const payload={app:'Meu Controle Financeiro',version:1,exportedAt:new Date().toISOString(),transactions,budgets};download('meu-controle-backup.json',JSON.stringify(payload,null,2),'application/json');toast('Backup preparado.')}
+async function restoreBackup(file){try{const data=JSON.parse(await file.text());if(!Array.isArray(data.transactions))throw Error('Arquivo inválido');if(!confirm('A restauração substituirá os lançamentos atuais. Continuar?'))return;await request('transactions','readwrite',s=>s.clear());for(const t of data.transactions){const copy={...t};delete copy.id;await request('transactions','readwrite',s=>s.add(copy))}budgets=data.budgets||{};await saveSetting('budgets',budgets);await refresh();toast('Backup restaurado.')}catch(e){toast('Não foi possível restaurar este arquivo.')}}
+function exportCSV(){const rows=[['Tipo','Descrição','Valor','Data','Categoria','Status','Pagamento','Observações'],...transactions.map(t=>[t.type,t.description,t.amount.toFixed(2),t.date,t.category,t.status,t.payment||'',t.notes||''])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');download('lancamentos.csv','\ufeff'+csv,'text/csv;charset=utf-8');}
+
+function bind(){
+  $('prevMonth').onclick=()=>{currentDate.setMonth(currentDate.getMonth()-1);render()};$('nextMonth').onclick=()=>{currentDate.setMonth(currentDate.getMonth()+1);render()};
+  $('addBtn').onclick=openNew;$('closeDialog').onclick=()=>$('transactionDialog').close();$('transactionForm').onsubmit=submitTransaction;$('deleteBtn').onclick=deleteCurrent;
+  $('typeFilter').onchange=()=>renderTransactions(monthTransactions());$('statusFilter').onchange=()=>renderTransactions(monthTransactions());
+  $('transactionList').onclick=e=>{const b=e.target.closest('[data-edit]');if(b)editTransaction(b.dataset.edit)};
+  $('allTransactions').onclick=()=>{$('typeFilter').value='all';$('statusFilter').value='all';renderTransactions(monthTransactions())};
+  $('closePlanning').onclick=()=>$('planningDialog').close();$('planningForm').onsubmit=savePlanning;
+  $('closeSettings').onclick=()=>$('settingsDialog').close();$('exportBtn').onclick=exportBackup;$('backupBtn').onclick=exportBackup;$('csvBtn').onclick=exportCSV;
+  $('restoreInput').onchange=e=>e.target.files[0]&&restoreBackup(e.target.files[0]);$('manageBudgetBtn').onclick=()=>{$('settingsDialog').close();openPlanning()};
+  document.querySelectorAll('.nav-item').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(b.dataset.tab==='planning')openPlanning();else if(b.dataset.tab==='settings')$('settingsDialog').showModal();else if(b.dataset.tab==='transactions'){$('typeFilter').value='all';$('statusFilter').value='all';renderTransactions(monthTransactions())}else render()});
+  $('entryType').onchange=toggleRecurrenceUI;
+  if ($('repeatType')) $('repeatType').onchange=toggleRecurrenceUI;
+}
+
+(async function init(){try{db=await openDB();budgets=await getSetting('budgets',{});bind();await refresh();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){console.error(e);toast('Erro ao iniciar o banco local.')}})();
 
 function openNew(){
   $('transactionForm').reset();$('transaction
