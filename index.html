@@ -72,7 +72,33 @@
       <div class="form-row"><label>Valor (R$)<input id="amount" required inputmode="decimal" placeholder="0,00"></label><label>Data<input id="entryDate" type="date" required></label></div>
       <label>Categoria<select id="category"></select></label>
       <div class="form-row" id="statusRow"><label>Status<select id="status"><option value="pending">Pendente</option><option value="paid">Pago</option></select></label><label>Forma de pagamento<select id="payment"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option><option>Boleto</option><option>Transferência</option><option>Outro</option></select></label></div>
-      <label>Observações<textarea id="notes" rows="2" placeholder="Opcional"></textarea></label>
+      <div class="recurrence-box" id="recurrenceBox">
+  <label>Frequência
+    <select id="repeatType">
+      <option value="none">Único</option>
+      <option value="fixed">Fixo (todo mês)</option>
+      <option value="installment">Parcelado</option>
+    </select>
+  </label>
+  <div id="installmentFields" class="form-row hidden">
+    <label>Nº parcelas<input id="installmentsCount" type="number" min="2" max="120" placeholder="Ex.: 6"></label>
+    <label>Valor informado
+      <select id="installmentCalc">
+        <option value="each">Da parcela</option>
+        <option value="total">Total (dividir)</option>
+      </select>
+    </label>
+  </div>
+  <div id="fixedFields" class="hidden">
+    <label>Repetir por quanto tempo?
+      <select id="fixedMonths">
+        <option value="12">12 meses (1 ano)</option>
+        <option value="24">24 meses (2 anos)</option>
+        <option value="60">60 meses (5 anos)</option>
+      </select>
+    </label>
+  </div>
+</div><label>Observações<textarea id="notes" rows="2" placeholder="Opcional"></textarea></label>
       <button class="primary-btn" type="submit">Salvar lançamento</button>
       <button class="danger-link hidden" type="button" id="deleteBtn">Excluir lançamento</button>
     </form>
