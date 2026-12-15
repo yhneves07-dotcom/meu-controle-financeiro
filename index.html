@@ -100,4 +100,32 @@
           </label>
         </div>
       </div>
-      <label>Observações<textarea id="notes" rows="2" placeholder="Opcional"></
+    <label>Observações<textarea id="notes" rows="2" placeholder="Opcional"></textarea></label>
+      <button class="primary-btn" type="submit">Salvar lançamento</button>
+      <button class="danger-link hidden" type="button" id="deleteBtn">Excluir lançamento</button>
+    </form>
+  </dialog>
+
+  <dialog id="planningDialog">
+    <form id="planningForm" method="dialog">
+      <div class="dialog-head"><div><span class="eyebrow">PLANEJAMENTO</span><h2>Orçamento mensal</h2></div><button type="button" class="close-btn" id="closePlanning">×</button></div>
+      <p class="muted">Defina um limite para cada categoria. O acompanhamento considera as despesas do mês selecionado.</p>
+      <div id="budgetInputs"></div>
+      <button class="primary-btn" type="submit">Salvar orçamento</button>
+    </form>
+  </dialog>
+
+  <dialog id="settingsDialog">
+    <div class="dialog-head"><div><span class="eyebrow">SEUS DADOS</span><h2>Configurações</h2></div><button class="close-btn" id="closeSettings">×</button></div>
+    <p class="muted">Os lançamentos ficam armazenados neste navegador, neste aparelho.</p>
+    <button class="secondary-btn" id="exportBtn">Exportar backup JSON</button>
+    <label class="file-label">Restaurar backup JSON<input type="file" id="restoreInput" accept="application/json"></label>
+    <button class="secondary-btn" id="csvBtn">Exportar lançamentos CSV</button>
+    <p class="warning">Importante: os dados locais não são sincronizados automaticamente com outros aparelhos. Exporte backups regularmente. Limpar os dados do navegador pode apagá-los.</p>
+    <button class="secondary-btn" id="manageBudgetBtn">Configurar orçamento</button>
+  </dialog>
+
+  <div id="toast" role="status" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
